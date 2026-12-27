@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="循环计时">
+<meta name="theme-color" content="#bf3b24">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<title>循环计时器</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1b1110);--ink:light-dark(#2a1310,#fbeeea);--soft:light-dark(#6d524d,#c5aaa4);--line:light-dark(#dccbc7,#4a3330);--fill:light-dark(#f6eeec,#2b1c1a);--red:#bf3b24;--blue:#1d5c9e}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+button{min-height:44px;border:0;border-radius:10px;cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:3px solid #f2b705;outline-offset:2px}
+.num{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-variant-numeric:tabular-nums}
+main{display:grid;min-height:100%}
+@media(min-width:900px){main{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<style>
+#stage{--g:var(--red);background:var(--g);color:#fff;padding:20px max(16px,3vw) 24px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;transition:background .4s}
+#stage[data-p=rest]{--g:var(--blue)}
+#stage[data-p=prep]{--g:#4a3431}
+#stage h1{margin:0;font-size:20px;line-height:1.2;align-self:flex-start}
+.track{position:relative;width:min(100%,620px,72vh);container-type:inline-size}
+.track svg{display:block;width:100%;overflow:visible}
+.mid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+#phase{font-size:max(18px,6cqw);font-weight:700;line-height:1.2;max-width:62cqw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#time{font-size:23cqw;font-weight:700;line-height:1}
+#time.long{font-size:16cqw}
+#lap{font-size:max(15px,4.2cqw)}
+.ctl{display:grid;grid-template-columns:1fr 1.7fr 1fr;gap:10px;width:min(100%,480px)}
+.ctl button{background:#0003;color:#fff;font-weight:600}
+.ctl #go{background:#fff;color:var(--g);font-size:20px;min-height:60px;font-weight:700}
+#reset{grid-column:1/-1;background:none!important;text-decoration:underline;text-underline-offset:4px}
+#next{margin:0;min-height:24px;text-align:center}
+@media(min-width:900px){#stage{position:sticky;top:0;height:100vh}#stage h1{position:absolute;top:24px}}
+</style>
+<section id="stage" data-p="ready">
+  <h1>循环计时器</h1>
+  <div class="track">
+    <svg viewBox="0 0 360 300" aria-hidden="true">
+      <g fill="none">
+        <path d="M180 30H210A120 120 0 0 1 210 270H150A120 120 0 0 1 150 30Z" stroke="#0000002e" stroke-width="48"/>
+        <path id="lane" d="M180 30H210A120 120 0 0 1 210 270H150A120 120 0 0 1 150 30Z" stroke="#fff" stroke-width="16"/>
+        <path d="M180 6H210A144 144 0 0 1 210 294H150A144 144 0 0 1 150 6Z" stroke="#ffffffb0" stroke-width="1.6"/>
+        <path d="M180 22H210A128 128 0 0 1 210 278H150A128 128 0 0 1 150 22Z" stroke="#ffffff80" stroke-width="1.2"/>
+        <path d="M180 38H210A112 112 0 0 1 210 262H150A112 112 0 0 1 150 38Z" stroke="#ffffff80" stroke-width="1.2"/>
+        <path d="M180 54H210A96 96 0 0 1 210 246H150A96 96 0 0 1 150 54Z" stroke="#ffffffb0" stroke-width="1.6"/>
+        <path d="M180 6V54" stroke="#fff" stroke-width="4"/>
+      </g>
+      <circle id="dot" cx="180" cy="30" r="12" fill="#f2b705" stroke="#2a1310" stroke-width="3"/>
+    </svg>
+    <div class="mid"><div id="phase" aria-live="polite">准备好了</div><div id="time" class="num">00:40</div><div id="lap"></div></div>
+  </div>
+  <p id="next"></p>
+  <div class="ctl">
+    <button id="prev">上一段</button><button id="go">开始</button><button id="skip">下一段</button>
+    <button id="reset">重置</button>
+  </div>
+</section>
+
+<style>
+#set{padding:24px max(16px,3vw) 40px;display:grid;gap:26px;align-content:start;max-width:680px;width:100%;margin-inline:auto}
+#set h2{margin:0 0 10px;font-size:18px;line-height:1.3}
+#chips{display:flex;flex-wrap:wrap;gap:8px}
+#chips span{display:flex;background:var(--fill);border-radius:10px}
+#chips button{background:none;padding:0 14px}
+#chips button.on{background:var(--ink);color:var(--bg)}
+#chips .x{padding:0;width:44px;color:var(--soft);font-size:20px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.row b{font-weight:600}
+.step{display:flex;align-items:center;gap:4px}
+.step button{width:44px;background:var(--fill);font-size:22px;line-height:1}
+input[type=number],input[type=text],select{height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 10px;font-size:16px;width:100%}
+.step input[type=number]{width:52px;padding:0;text-align:center;font-size:24px;font-weight:600;appearance:textfield;-moz-appearance:textfield}
+.step input::-webkit-inner-spin-button{appearance:none}
+.step.one input[type=number]{width:117px}
+input.nm{font-weight:600;max-width:150px}
+label.ck{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--red);flex:none;margin:0}
+input[type=range]{width:100%;height:44px;accent-color:var(--red);margin:0}
+.cks{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0 12px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:8px}
+.save{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:10px}
+.save button,#test{background:var(--ink);color:var(--bg);padding:0 18px;font-weight:600}
+#test{width:100%;margin-top:12px}
+.hint{color:var(--soft);font-size:14px;margin:8px 0 0}
+</style>
+<section id="set">
+  <div>
+    <h2>常用方案</h2>
+    <div id="chips"></div>
+    <form class="save" id="saveForm"><input type="text" id="saveName" maxlength="12" placeholder="给当前设定起个名字" aria-label="方案名称"><button>保存</button></form>
+  </div>
+  <div>
+    <h2>计时设定</h2>
+    <div class="row"><input type="text" class="nm" id="workName" maxlength="10" aria-label="计时段名称（会念出来）">
+      <div class="step"><button data-t="work" data-d="-5" aria-label="时长减5秒">−</button><input class="num" type="number" id="workM" min="0" max="599" inputmode="numeric" aria-label="时长 分">:<input class="num" type="number" id="workS" min="0" max="59" inputmode="numeric" aria-label="时长 秒"><button data-t="work" data-d="5" aria-label="时长加5秒">+</button></div></div>
+    <div class="row"><input type="text" class="nm" id="restName" maxlength="10" aria-label="间隔段名称（会念出来）">
+      <div class="step"><button data-t="rest" data-d="-5" aria-label="间隔减5秒">−</button><input class="num" type="number" id="restM" min="0" max="599" inputmode="numeric" aria-label="间隔 分">:<input class="num" type="number" id="restS" min="0" max="59" inputmode="numeric" aria-label="间隔 秒"><button data-t="rest" data-d="5" aria-label="间隔加5秒">+</button></div></div>
+    <div class="row"><b>循环次数</b>
+      <div class="step one"><button data-t="loops" data-d="-1" aria-label="减一轮">−</button><input class="num" type="number" id="loops" min="1" max="999" inputmode="numeric" aria-label="循环次数"><button data-t="loops" data-d="1" aria-label="加一轮">+</button></div>
+      <label class="ck"><input type="checkbox" id="inf">无限循环</label></div>
+    <div class="row"><b>开始前准备（秒）</b>
+      <div class="step one"><button data-t="prep" data-d="-1" aria-label="准备减1秒">−</button><input class="num" type="number" id="prep" min="0" max="60" inputmode="numeric" aria-label="准备秒数"><button data-t="prep" data-d="1" aria-label="准备加1秒">+</button></div></div>
+    <p class="hint">两个名称都能改，语音会照着念。间隔设为 0 就直接进入下一轮。</p>
+  </div>
+  <div>
+    <h2>声音</h2>
+    <div class="cks">
+      <label class="ck"><input type="checkbox" id="voice">语音提示</label>
+      <label class="ck"><input type="checkbox" id="beep">提示音</label>
+      <label class="ck"><input type="checkbox" id="count">最后 3 秒倒数</label>
+      <label class="ck"><input type="checkbox" id="half">过半提醒</label>
+    </div>
+    <div class="two">
+      <label>语言<select id="lang"><option value="zh-CN">中文</option><option value="en-GB">English</option><option value="ja-JP">日本語</option></select></label>
+      <label>音量<input type="range" id="vol" min="0" max="1" step="0.05"></label>
+    </div>
+    <button id="test">试听</button>
+    <p class="hint" id="vmsg" role="status">计时时请让屏幕亮着、页面留在前台，锁屏后手机可能会停掉声音。</p>
+  </div>
+</section>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i), KEY='loop-timer-v1';
+const PRE=[
+ {n:'Tabata',work:20,rest:10,loops:8,workName:'运动',restName:'休息'},
+ {n:'间歇训练',work:40,rest:20,loops:6,workName:'运动',restName:'休息'},
+ {n:'拉伸',work:30,rest:5,loops:10,workName:'拉伸',restName:'换动作'},
+ {n:'番茄钟',work:1500,rest:300,loops:4,workName:'专注',restName:'休息'}];
+const PK=['work','rest','loops','workName','restName'];
+let C={...PRE[1],inf:false,prep:5,voice:true,beep:true,count:true,half:true,lang:'zh-CN',vol:1};
+let mine=[];
+// p: ready|prep|work|rest|done, lap: 第几轮, len: 本段秒数, left: 剩余毫秒, end: 结束时刻
+let S={p:'ready',lap:1,len:0,left:0,end:0,run:false}, lastSec=-1, halfDone=false;
+
+const T={
+ 'zh-CN':{prep:'准备',work:(l,last,n)=>(last?'最后一轮，':`第${l}轮，`)+n,rest:(n,t)=>`${n}，${t}`,half:'过半了',done:'全部完成，辛苦了',go:'继续',pause:'暂停',
+  t:s=>(s>=60?Math.floor(s/60)+'分钟':'')+(s%60?s%60+'秒':''),names:{}},
+ 'en-GB':{prep:'Get ready',work:(l,last,n)=>(last?'Last round, ':`Round ${l}, `)+n,rest:(n,t)=>`${n}, ${t}`,half:'Halfway',done:'All done. Well done!',go:'Resume',pause:'Paused',
+  t:s=>(s>=60?Math.floor(s/60)+' minutes ':'')+(s%60?s%60+' seconds':''),names:{运动:'work',休息:'rest',拉伸:'stretch',换动作:'switch',专注:'focus'}},
+ 'ja-JP':{prep:'準備',work:(l,last,n)=>(last?'ラスト、':`${l}ラウンド目、`)+n,rest:(n,t)=>`${n}、${t}`,half:'半分です',done:'終了です。お疲れさまでした',go:'再開',pause:'一時停止',
+  t:s=>(s>=60?Math.floor(s/60)+'分':'')+(s%60?s%60+'秒':''),names:{运动:'スタート',休息:'休憩',拉伸:'ストレッチ',换动作:'チェンジ',专注:'集中'}}};
+const L=()=>T[C.lang], nm=k=>{const v=C[k+'Name']||(k=='work'?'运动':'休息');return L().names[v]||v};
+
+/* 声音 */
+let ac, heard=false, keepU;
+function unlock(){try{ac??=new (window.AudioContext||window.webkitAudioContext)();if(ac.state!='running')ac.resume().catch(()=>{})}catch{}}
+function tone(f,d=.12,at=0){
+ if(!C.beep||!ac)return;
+ const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+at;
+ o.frequency.value=f;g.gain.setValueAtTime(Math.max(.0001,C.vol*.35),t);g.gain.exponentialRampToValueAtTime(.0001,t+d);
+ o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d);
+}
+const noVoice=()=>$('vmsg').textContent='这个浏览器没有念出语音，提示音仍然可用。换 Safari 或 Chrome 打开这个页面再试。';
+function say(t){
+ if(!C.voice)return;
+ const sy=window.speechSynthesis;
+ if(!sy||!window.SpeechSynthesisUtterance)return noVoice();
+ try{
+  if(sy.speaking||sy.pending)sy.cancel();
+  const u=keepU=new SpeechSynthesisUtterance(t);
+  u.lang=C.lang;u.volume=C.vol;u.rate=1.05;
+  const v=sy.getVoices().find(v=>v.lang.replace('_','-')==C.lang)||sy.getVoices().find(v=>v.lang.slice(0,2)==C.lang.slice(0,2));
+  if(v)u.voice=v;
+  u.onstart=()=>heard=true;
+  sy.speak(u);
+  if(!heard)setTimeout(()=>heard||noVoice(),3000);
+ }catch{noVoice()}
+}
+
+/* 计时 */
+const last=l=>!C.inf&&l>=C.loops;
+const mk=(p,lap)=>({p,lap,len:C[p]||0});
+function after(s){
+ if(s.p=='ready')return C.prep?mk('prep',1):mk('work',1);
+ if(s.p=='prep')return mk('work',1);
+ if(s.p=='work')return last(s.lap)?mk('done',s.lap):C.rest?mk('rest',s.lap):mk('work',s.lap+1);
+ if(s.p=='rest')return mk('work',s.lap+1);
+ return mk('done',s.lap);
+}
+function before(s){
+ if(s.p=='rest'||s.p=='done')return mk('work',s.lap);
+ if(s.p=='work'&&s.lap>1)return C.rest?mk('rest',s.lap-1):mk('work',s.lap-1);
+ return C.prep?mk('prep',1):mk('work',1);
+}
+function enter(n,end){
+ S={...S,...n,left:n.len*1000,end:end??Date.now()+n.len*1000};
+ if(n.p=='done')S.run=false;
+ lastSec=-1;halfDone=false;
+}
+function announce(){
+ const l=L();
+ if(S.p=='done'){tone(660,.2);tone(880,.2,.2);tone(1320,.5,.4);say(l.done)}
+ else{tone(S.p=='work'?1040:S.p=='rest'?620:780,.35);
+  say(S.p=='prep'?l.prep:S.p=='work'?l.work(S.lap,last(S.lap)&&S.lap>1,nm('work')):l.rest(nm('rest'),l.t(S.len)))}
+}
+function tick(){
+ if(!S.run)return;
+ const now=Date.now();let moved=false;
+ while(S.run&&now>=S.end){const n=after(S);enter(n,S.end+n.len*1000);moved=true}
+ if(moved){announce();lock()}
+ if(S.run){
+  S.left=S.end-now;
+  const s=Math.ceil(S.left/1000);
+  if(s!=lastSec){
+   lastSec=s;
+   if(C.count&&s<=3&&s>0&&S.len>4){tone(520);say(String(s))}
+   else if(C.half&&!halfDone&&S.p=='work'&&S.len>=20&&s<=S.len/2){halfDone=true;if(s>S.len/2-2)say(L().half)}
+  }
+ }
+ draw();
+}
+let wl;
+async function lock(){try{if(S.run){if(!wl||wl.released)wl=await navigator.wakeLock.request('screen');if(!S.run){wl.release();wl=null}}else{wl?.release();wl=null}}catch{}}
+
+function go(){
+ unlock();
+ if(S.run){S.left=Math.max(0,S.end-Date.now());S.run=false;say(L().pause)}
+ else if(S.p=='ready'||S.p=='done'){S.run=true;S.p='ready';enter(after(S));announce()}
+ else{S.run=true;S.end=Date.now()+S.left;say(L().go)}
+ lock();draw();
+}
+function jump(n){unlock();enter(n);if(S.run||S.p=='done')announce();lock();draw()}
+function reset(){S={p:'ready',lap:1,len:0,left:0,end:0,run:false};try{speechSynthesis.cancel()}catch{}lock();draw()}
+
+/* 画面 */
+const lane=$('lane'),LEN=lane.getTotalLength();
+const mmss=s=>{const h=Math.floor(s/3600),m=Math.floor(s%3600/60),p=x=>String(x).padStart(2,'0');return(h?h+':':'')+p(m)+':'+p(s%60)};
+const txt=(e,t)=>{if(e.textContent!==t)e.textContent=t};
+function draw(){
+ const r=S.p=='ready',d=S.p=='done',idle=r||d,sec=r?C.work:Math.ceil(S.left/1000);
+ $('stage').dataset.p=S.p;
+ const f=idle?(d?1:0):S.len?1-S.left/S.len/1000:0,q=Math.min(1,Math.max(0,f))*LEN;
+ lane.style.strokeDasharray=`${q} ${LEN+9}`;
+ const pt=lane.getPointAtLength(q);$('dot').setAttribute('cx',pt.x);$('dot').setAttribute('cy',pt.y);
+ const w=C.workName||'运动',re=C.restName||'休息';
+ txt($('phase'),r?'准备好了':d?'全部完成':S.p=='prep'?'准备':S.p=='work'?w:re);
+ const ts=mmss(sec);txt($('time'),ts);$('time').className='num'+(ts.length>5?' long':'');
+ const all=C.inf?'不限次数':`共 ${C.loops} 轮`;
+ txt($('lap'),r?all:d?`完成 ${S.lap} 轮`:`第 ${S.lap} 轮，${all}`);
+ const n=after(S);
+ const tot=C.inf?'':r?C.prep+C.work*C.loops+C.rest*(C.loops-1):
+  sec+(S.p=='prep'?C.work*C.loops+C.rest*(C.loops-1):Math.max(0,C.loops-S.lap)*(C.work+C.rest)-(S.p=='rest'?C.rest:0));
+ txt($('next'),d?'':r?(C.inf?'会一直循环，直到你按暂停':`全程 ${mmss(tot)}`):
+  `接下来：${n.p=='done'?'结束':(n.p=='work'?w:re)+' '+mmss(n.len)}`+(C.inf?'':`　还剩 ${mmss(Math.max(0,tot))}`));
+ txt($('go'),S.run?'暂停':r?'开始':d?'再来一次':'继续');
+ $('prev').disabled=$('skip').disabled=r;$('prev').style.opacity=$('skip').style.opacity=r?.45:1;
+}
+
+/* 设定 */
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,Math.round(+v)||0));
+function save(){try{localStorage.setItem(KEY,JSON.stringify({C,mine}))}catch{}}
+function fill(skip){
+ const set=(i,v)=>{if($(i)!==skip)$(i).value=v},p=x=>String(x).padStart(2,'0');
+ for(const k of['work','rest']){set(k+'M',p(Math.floor(C[k]/60)));set(k+'S',p(C[k]%60));set(k+'Name',C[k+'Name'])}
+ for(const k of['loops','prep','lang','vol'])set(k,C[k]);
+ for(const k of['inf','voice','beep','count','half'])$(k).checked=C[k];
+ $('loops').disabled=C.inf;$('loops').style.opacity=C.inf?.4:1;
+ chips();draw();save();
+}
+function chips(){
+ const box=$('chips');box.replaceChildren();
+ [...PRE,...mine].forEach((o,i)=>{
+  const s=document.createElement('span'),b=document.createElement('button');
+  b.textContent=o.n;const on=PK.every(k=>o[k]==C[k])&&!!o.inf==C.inf;b.className=on?'on':'';b.setAttribute('aria-pressed',on);
+  b.onclick=()=>{for(const k of PK)C[k]=o[k];C.inf=!!o.inf;if(S.p!='ready')reset();fill()};s.append(b);
+  if(i>=PRE.length){const x=document.createElement('button');x.className='x';x.textContent='×';x.setAttribute('aria-label','删除 '+o.n);x.onclick=()=>{mine.splice(i-PRE.length,1);fill()};s.append(x)}
+  box.append(s)});
+}
+function read(e){
+ const i=e.target.id;
+ for(const k of['work','rest'])if(i==k+'M'||i==k+'S')C[k]=clamp(clamp($(k+'M').value,0,599)*60+clamp($(k+'S').value,0,59),k=='work'?1:0,35999);
+ if(i=='loops')C.loops=clamp($(i).value,1,999);
+ if(i=='prep')C.prep=clamp($(i).value,0,60);
+ if(i=='vol')C.vol=+$(i).value;
+ if(['workName','restName','lang'].includes(i))C[i]=$(i).value;
+ if(['inf','voice','beep','count','half'].includes(i))C[i]=$(i).checked;
+ if(i!='saveName')fill(e.type=='input'?e.target:null);
+}
+$('set').addEventListener('input',read);$('set').addEventListener('change',read);
+$('set').addEventListener('focusin',e=>e.target.type=='number'&&e.target.select());
+$('set').addEventListener('click',e=>{
+ const b=e.target.closest('[data-t]');if(!b)return;
+ const k=b.dataset.t,[lo,hi]={work:[1,35999],rest:[0,35999],loops:[1,999],prep:[0,60]}[k];
+ let d=+b.dataset.d;if(Math.abs(d)==5&&(d>0?C[k]>=300:C[k]>300))d*=12; // 5 分钟以上每次调 1 分钟
+ if(k=='loops')C.inf=false;
+ C[k]=clamp(C[k]+d,lo,hi);fill();
+});
+$('saveForm').onsubmit=e=>{e.preventDefault();const n=$('saveName').value.trim();if(!n)return $('saveName').focus();
+ const o={n,inf:C.inf};for(const k of PK)o[k]=C[k];mine=mine.filter(m=>m.n!=n);mine.push(o);$('saveName').value='';fill()};
+$('go').onclick=go;$('reset').onclick=reset;
+$('skip').onclick=()=>jump(after(S));
+$('prev').onclick=()=>jump(S.p!='done'&&S.len*1000-(S.run?S.end-Date.now():S.left)>2000?mk(S.p,S.lap):before(S));
+$('test').onclick=()=>{unlock();tone(1040,.35);const v=C.voice;C.voice=true;say(L().work(1,false,nm('work')));C.voice=v};
+addEventListener('keydown',e=>{if(e.code=='Space'&&!e.target.closest('input,select,button')){e.preventDefault();go()}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(ac&&ac.state!='running')ac.resume().catch(()=>{});tick();lock()}});
+
+function start(d){
+ try{const o=JSON.parse(localStorage.getItem(KEY));if(o){C={...C,...o.C};mine=o.mine||[]}}catch{}
+ if(d?.C){C={...C,...d.C};mine=d.mine||mine;S=d.S||S}
+ fill();setInterval(tick,50);
+}
+start();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
